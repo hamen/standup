@@ -792,6 +792,14 @@ PRIVATE_LINE = [re.compile(p) for p in (
     r"(?i)\b(guards?|sanitiz\w*|input validation|rate[ -]?limit\w*|allowlist\w*"
     r"|denylist\w*|blocklist\w*)\b",
 
+    # ---- Business numbers (added 2026-11-29) ----
+    # A slide commit carried sales counts and a revenue figure into the
+    # standup. Sales, subscriber, revenue and download counts are never public.
+    # Tied to a digit, so "Added a free trial" and "Download button" stay.
+    r"(?i)\b\d[\d.,]*k?\s+(sold|paying|subscribers?|subs|trials?|downloads?|installs?)\b",
+    r"(?i)\b(revenue|earnings|mrr|arr)\b.{0,30}\d",
+    r"(?i)\d.{0,30}\b(revenue|earnings|mrr|arr)\b",
+
     # The formatter writes this marker under a project whose whole day was
     # internal work, instead of dropping the project — a project missing from
     # the formatted text means "the formatter lost work" to --repair-headers,
@@ -2972,7 +2980,12 @@ def _selftest_body():
                  "\u2022 Audited dependencies and replaced two",
                  "\u2022 Updated the Docker base image",
                  "\u2022 [internal]", "[internal]", "- [internal]", "\u2022 *[internal]*",
-                 "\u2022 [internal] \u2014 deps only"):
+                 "\u2022 [internal] \u2014 deps only",
+                 # Business numbers (2026-11-29).
+                 "\u2022 Slide: Acme Pro 40 sold, 25 yearly",
+                 "\u2022 Month two: 50 paying subscriptions, MRR EUR 120",
+                 "\u2022 Ads now earn 3.50 EUR a day in revenue",
+                 "\u2022 Passed 1,200 downloads"):
         body = f"\U0001F4CB T\n\n#alpha\n\u2022 Tests: ok\n{gone}\n\n1 projects"
         assert gone.strip("\u2022 -*") not in stripped(body), gone
     # Product lines from the same post stay: the filter must not empty a real day.
@@ -2991,7 +3004,10 @@ def _selftest_body():
                  "\u2022 Added 5 bonus gems to the daily reward",
                  "\u2022 Pinned the tab bar to the bottom of the screen",
                  "\u2022 Movie night list reorganised",
-                 "\u2022 SEO: rewrote the learn-python landing page"):
+                 "\u2022 SEO: rewrote the learn-python landing page",
+                 "\u2022 Added a 7-day free trial to Plus",
+                 "\u2022 Moved the download button above the fold",
+                 "\u2022 Slide numbers updated"):
         one = f"\U0001F4CB T\n\n#alpha\n{kept}\n\n1 projects"
         assert kept in stripped(one), kept
     # A project the formatter marked as internal-only disappears whole, header
