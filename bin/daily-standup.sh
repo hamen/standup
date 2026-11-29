@@ -662,6 +662,8 @@ This message is published as-is on X, LinkedIn and wip.co as build-in-public mar
 - KEEP: features, changes and fixes a user of the app or site can see; store builds and releases; website, SEO and content work; design.
 - DROP, with no trace and no paraphrase: dependency, runtime, framework, library or SDK updates (Ruby, Rails, gems, npm, Flutter, Gradle and the like); anything patched, audited, flagged, pinned or bumped; security, hardening, validation, guards, sanitising, rate limits, auth, keys, secrets; servers, tunnels, firewalls, Docker, Kamal, deploy and build config; CI, git hooks, pre-push gates; refactors, linting, code-review findings; test-only changes; internal tooling and runbooks.
 - NEVER write a version number of a library, runtime, framework or tool. Store build numbers such as iOS 48 or Android 1224 are fine.
+- A commit that changes numbers, data or text on a slide, a talk, a page or a document describes CONTENT, not an event. Never turn a phrase from it into a claim that something happened to a product: in a slide commit, \"pulled 28 Nov\" means the data was pulled on 28 Nov, never \"pulled from sale\".
+- Sales, subscriber, trial, revenue, MRR, earnings, install and download COUNTS never appear, not as figures and not as the name of the metric. Store build numbers and release versions stay. A content commit that only updates such counts becomes one generic bullet, for example: \"Slide numbers updated\".
 - If every commit of a project falls under DROP, keep the project name and write exactly one bullet under it: • [internal]
   Never leave a project out: the name must stay, with that single bullet. It is removed automatically before anything is sent.
 - Bold ONLY the project name on its own line, with single asterisks (*#project* or *Project Name*), never double. Use no other markup anywhere — no italics, no inline bold, no code spans. Every other character is escaped before sending, so a stray marker is published literally to X and wip.co rather than rendered.
@@ -825,6 +827,8 @@ $(cat "$POST_VOICE")
 Rules:
 - Pick the one or two changes a user of an app or a website would notice or care about. Leave everything else out. Do not list projects.
 - Use only facts from the report. Never add a number, a feature, a result or a reason that the report does not state. If the report does not say why a change was made, say what changed and what a user sees, not why.
+- A bullet about slides, a talk, a page or a document reports changed content, not an event in a product. You may mention it as content work, but never present it as something that happened to an app.
+- Never write sales, subscriber, trial, revenue, MRR, earnings, install or download counts.
 - Call a project by its product name from the guide. If the guide has no name for a project, leave that project out.
 - Plain text only: no markdown, no hashtags, no links, no bullets, no title.
 - At most 1000 characters.
