@@ -254,17 +254,19 @@ RAW_HEADER = re.compile(r"#([A-Za-z0-9][A-Za-z0-9_-]*)")
 # eaten the "#". Anything with a space in it is a title or a trailer, not a header.
 FMT_HEADER = re.compile(r"\*?#?([A-Za-z0-9][A-Za-z0-9_-]*)\*?")
 
-# The formatter's closing count, which is never anybody's commit. Two shapes:
+# The formatter's closing count, which is never anybody's commit. Count first or word first:
 # "2 projects with product changes" and, as the formatter wrote it on
 # 2026-12-04, "Projects with product updates: 0 of 1." Missing the second read
 # it as the body of the project above it, so an all-internal day kept its
 # header and went out as an empty report with live buttons.
 TRAILER_LINE = re.compile(
-    r"(?i)\s*(?:"
-    # count first: "2 projects ...", "0 of 1 projects ...", "No projects ..."
-    r"(?:\d+(?:[ \t]+of[ \t]+\d+)?|no)[ \t]+projects?\b.*"
-    # word first, the count after a colon, on this line only
-    r"|projects?\b[^\d\n:]*:[ \t]*\d.*"
+    r"(?i)[ \t]*(?:"
+    # count first: "2 projects ...", "0 of 1 projects ...", "No projects with ..."
+    r"\d+(?:[ \t]+of[ \t]+\d+)?[ \t]+projects?\b.*"
+    r"|no[ \t]+projects?[ \t]+with\b.*"
+    # word first: the line ENDS in the count, so "Project updates: 2026-12-04"
+    # or "Project launch: 3 cities" is not a trailer
+    r"|projects?\b[^\d\n:]*:[ \t]*(?:\d+(?:[ \t]+of[ \t]+\d+)?|none|no)[ \t]*\.?[ \t]*"
     r")")
 
 # Deliberately wider than SLOT_HEADER (defined later), which the rotation uses.
@@ -3036,13 +3038,22 @@ def _selftest_body():
                     "Projects with product bullets: 0",
                     "0 of 1 projects with product updates.",
                     "No projects with product updates.",
-                    "0 projects with product updates."):
+                    "0 projects with product updates.",
+                    "1 project with product updates.",
+                    "Projects with product updates: none."):
         for sep in ("\n\n", "\n"):
-            gone, _, kept = strip_private(f"*#byheart*\n\u2022 [internal]{sep}{trailer}")
-            assert kept == 0 and "#byheart" not in gone, (trailer, sep, gone, kept)
+            gone, before, kept = strip_private(
+                f"*#alpha*\n\u2022 [internal]\n\u2022 [internal]{sep}{trailer}")
+            assert (before, kept) == (1, 0) and "#alpha" not in gone, (trailer, sep, gone, kept)
+    # A product bullet before a word-first trailer is kept, and counted.
+    gone, before, kept = strip_private(
+        "*#alpha*\n\u2022 Added a dark mode\n\nProjects with product updates: 1 of 1.")
+    assert (before, kept) == (1, 1) and "dark mode" in gone, gone
     # And nothing else is: a title, a header or a block that only starts with
     # the word "Project" and carries a digit stays what it is.
     for line in ("Project 2", "Project updates \u2014 2026-12-04",
+                 "Project updates: 2026-12-04", "Project launch: 3 cities",
+                 "Project: 2FA", "No projects were blocked",
                  "Project Phoenix 2", "Project Alpha\n\u2022 Shipped iOS 48"):
         assert not TRAILER_LINE.fullmatch(line), line
 
