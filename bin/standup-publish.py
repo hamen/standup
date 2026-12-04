@@ -259,7 +259,13 @@ FMT_HEADER = re.compile(r"\*?#?([A-Za-z0-9][A-Za-z0-9_-]*)\*?")
 # 2026-12-04, "Projects with product updates: 0 of 1." Missing the second read
 # it as the body of the project above it, so an all-internal day kept its
 # header and went out as an empty report with live buttons.
-TRAILER_LINE = re.compile(r"(?i)\s*(?:\d+\s+projects?\b.*|projects?\b\D*\d.*)")
+TRAILER_LINE = re.compile(
+    r"(?i)\s*(?:"
+    # count first: "2 projects ...", "0 of 1 projects ...", "No projects ..."
+    r"(?:\d+(?:[ \t]+of[ \t]+\d+)?|no)[ \t]+projects?\b.*"
+    # word first, the count after a colon, on this line only
+    r"|projects?\b[^\d\n:]*:[ \t]*\d.*"
+    r")")
 
 # Deliberately wider than SLOT_HEADER (defined later), which the rotation uses.
 # Miss a header here and strip_private / MarkdownV2 refuse or mis-render a
@@ -3022,13 +3028,23 @@ def _selftest_body():
     out, before, after = strip_private(marked)
     assert (before, after) == (2, 1), (out, before, after)
     assert "#giftit" not in out and "[internal]" not in out, out
-    # The count written with the word first is a trailer too: an all-internal
-    # day must come back empty, not as a header kept alive by the count.
-    for trailer in ("Projects with product updates: 0 of 1.",
-                    "Projects with product bullets: 0"):
-        gone, _, kept = strip_private(f"*#byheart*\n\u2022 [internal]\n\n{trailer}")
-        assert kept == 0 and "#byheart" not in gone, (trailer, gone, kept)
     assert "Fixed the iPad share sheet anchor" in out and "Ruby" not in out, out
+    # Every shape the formatter has used, or plausibly will, for the closing
+    # count is a trailer: an all-internal day must come back empty, not as a
+    # header kept alive by the count (2026-12-04). Blank-separated and glued.
+    for trailer in ("Projects with product updates: 0 of 1.",
+                    "Projects with product bullets: 0",
+                    "0 of 1 projects with product updates.",
+                    "No projects with product updates.",
+                    "0 projects with product updates."):
+        for sep in ("\n\n", "\n"):
+            gone, _, kept = strip_private(f"*#byheart*\n\u2022 [internal]{sep}{trailer}")
+            assert kept == 0 and "#byheart" not in gone, (trailer, sep, gone, kept)
+    # And nothing else is: a title, a header or a block that only starts with
+    # the word "Project" and carries a digit stays what it is.
+    for line in ("Project 2", "Project updates \u2014 2026-12-04",
+                 "Project Phoenix 2", "Project Alpha\n\u2022 Shipped iOS 48"):
+        assert not TRAILER_LINE.fullmatch(line), line
 
     # A header carrying a matching word is exempt, or its bullets would orphan.
     hdr = "\U0001F4CB T\n\n#security\n\u2022 Tests: ok\n\n1 projects"
