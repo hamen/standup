@@ -254,8 +254,12 @@ RAW_HEADER = re.compile(r"#([A-Za-z0-9][A-Za-z0-9_-]*)")
 # eaten the "#". Anything with a space in it is a title or a trailer, not a header.
 FMT_HEADER = re.compile(r"\*?#?([A-Za-z0-9][A-Za-z0-9_-]*)\*?")
 
-# The formatter's closing count, which is never anybody's commit.
-TRAILER_LINE = re.compile(r"(?i)\s*\d+\s+projects?\b.*")
+# The formatter's closing count, which is never anybody's commit. Two shapes:
+# "2 projects with product changes" and, as the formatter wrote it on
+# 2026-12-04, "Projects with product updates: 0 of 1." Missing the second read
+# it as the body of the project above it, so an all-internal day kept its
+# header and went out as an empty report with live buttons.
+TRAILER_LINE = re.compile(r"(?i)\s*(?:\d+\s+projects?\b.*|projects?\b\D*\d.*)")
 
 # Deliberately wider than SLOT_HEADER (defined later), which the rotation uses.
 # Miss a header here and strip_private / MarkdownV2 refuse or mis-render a
@@ -3018,6 +3022,12 @@ def _selftest_body():
     out, before, after = strip_private(marked)
     assert (before, after) == (2, 1), (out, before, after)
     assert "#giftit" not in out and "[internal]" not in out, out
+    # The count written with the word first is a trailer too: an all-internal
+    # day must come back empty, not as a header kept alive by the count.
+    for trailer in ("Projects with product updates: 0 of 1.",
+                    "Projects with product bullets: 0"):
+        gone, _, kept = strip_private(f"*#byheart*\n\u2022 [internal]\n\n{trailer}")
+        assert kept == 0 and "#byheart" not in gone, (trailer, gone, kept)
     assert "Fixed the iPad share sheet anchor" in out and "Ruby" not in out, out
 
     # A header carrying a matching word is exempt, or its bullets would orphan.

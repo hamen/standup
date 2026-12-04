@@ -655,7 +655,7 @@ Format this as a concise, scannable Telegram message:
 - Group by project, keeping each project name exactly as written in the raw output, alone on its line (bold it)
 - Summarize related commits into one bullet where possible (don't repeat noise like 'chore: bump version')
 - Use plain language, not commit-speak
-- Add a brief one-line summary at the end with the count of projects that have product bullets
+- End with one line that starts with the number: \"N projects with product updates.\" (for example \"1 project with product updates.\")
 - Keep it short — this is a standup, not a changelog
 
 This message is published as-is on X, LinkedIn and wip.co as build-in-public marketing. Strangers read it, including people who look for servers to attack. Write about the PRODUCT only:
