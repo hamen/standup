@@ -1237,6 +1237,102 @@ state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | he
 grep -q '"post"' "$state_file" 2>/dev/null &&
   failures+=("a NONE with a leading space was stored as the post")
 
+# A post, then the model changes its mind and ends with NONE (2026-12-16):
+# the last word wins, and none of it reaches the preview.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\n\nPROJECTS: #alpha\n\nWait, that product name is missing from the guide, so I must leave the project out.\n\nNONE' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/none3.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+[ -n "$state_file" ] || failures+=("a post that ends with NONE cost the day its report: $out")
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("a post that ends with NONE was stored as the post")
+grep -q 'Wait, that product' "$TMP/none3.log" &&
+  failures+=("the model's second thoughts reached Telegram")
+echo "$out" | grep -q 'No post today' ||
+  failures+=("a post that ends with NONE was not reported as no post: $out")
+
+# Second thoughts with no PROJECTS line and a NONE in a code fence: the
+# closing fence must not hide the NONE.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Wait, nothing here is user-facing.\n\n```\nNONE\n```' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/none4.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+[ -n "$state_file" ] || failures+=("a fenced final NONE cost the day its report: $out")
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("a fenced final NONE was stored as the post")
+grep -q 'nothing here is user-facing' "$TMP/none4.log" &&
+  failures+=("the text before a fenced NONE reached Telegram")
+echo "$out" | grep -q 'No post today' ||
+  failures+=("a fenced final NONE was not reported as no post: $out")
+
+# A final "none." in lower case is still NONE.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\n\nnone.' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/none5.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+[ -n "$state_file" ] || failures+=("the none5 case cost the day its report: $out")
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("a final lower-case none. was stored as the post")
+
+# A last sentence that starts with "None" is prose, not NONE: the post stays.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\nNone of the old screens changed.\nPROJECTS: #alpha' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/none-prose.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+grep -q '"post"' "$state_file" 2>/dev/null ||
+  failures+=("a post whose last sentence starts with None was dropped: $out")
+
+# Text after the PROJECTS line, with no NONE: the format is broken, no post.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\nPROJECTS: #alpha\nActually, one more thing.' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/stray.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+[ -n "$state_file" ] || failures+=("a stray PROJECTS line cost the day its report: $out")
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("a post with text after its PROJECTS line was stored as the post")
+grep -q 'one more thing' "$TMP/stray.log" &&
+  failures+=("the text after a stray PROJECTS line reached Telegram")
+echo "$out" | grep -q 'PROJECTS line that is not its last line' ||
+  failures+=("a post with text after its PROJECTS line was not reported: $out")
+
+# Two drafts, each with its own PROJECTS line: only the last one is removed,
+# so the first still marks the answer as broken.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\nPROJECTS: #alpha\nAlpha opens faster now.\nPROJECTS: #alpha' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/twodrafts.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+[ -n "$state_file" ] || failures+=("the twodrafts case cost the day its report: $out")
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("an answer with two drafts was stored as the post")
+echo "$out" | grep -q 'PROJECTS line that is not its last line' ||
+  failures+=("an answer with two drafts was not reported: $out")
+
+# NONE, then the PROJECTS line the format asks for: still no post.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\n\nWait, there is nothing new for users.\nNONE\nPROJECTS: #alpha' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/none-tags.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+[ -n "$state_file" ] || failures+=("a NONE before the PROJECTS line cost the day its report: $out")
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("a NONE before the PROJECTS line was stored as the post")
+
+# Tags before the prose: the format is broken, no post.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'PROJECTS: #alpha\nAlpha starts faster now.' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/tags-first.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+[ -n "$state_file" ] || failures+=("tags before the prose cost the day its report: $out")
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("an answer with its tags before the prose was stored as the post")
+
+# A valid post whose PROJECTS line is followed by a closing fence is still a post.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\nPROJECTS: #alpha\n```' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/tags-fence.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+grep -q '"post"' "$state_file" 2>/dev/null ||
+  failures+=("a post with a fence after its PROJECTS line was dropped: $out")
+
 # Over the limit, counted in characters: X and LinkedIn get the report.
 rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
 printf '%s' $(printf 'è%.0s' $(seq 1501)) > "$CLAUDE_CALLED.reply"

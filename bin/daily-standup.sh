@@ -839,18 +839,37 @@ Rules:
   POST=$(FORMATTER_MODEL="$POST_MODEL" run_formatter "$POST_PROMPT") || POST=""
   # Trim blank lines and spaces around the post: a stray "  NONE" must still read as NONE.
   POST=$(printf '%s' "$POST" | sed -e 's/[[:space:]]*$//' -e '/./,$!d' -e '1s/^[[:space:]]*//')
+  # Drop trailing lines with no letter or digit (a closing code fence, a lone
+  # "."), so the PROJECTS line or a NONE before them is still the last line.
+  POST=$(printf '%s\n' "$POST" | awk '{l[NR]=$0} /[[:alnum:]]/{n=NR} END{for(i=1;i<=n;i++) print l[i]}')
   POST_ANSWER="$POST"
   # The checks below are about the prose: the last line, PROJECTS:, is data, not post.
   POST=$(printf '%s' "$POST" | sed -e '${/^[[:space:]]*PROJECTS:/d;}')
   # NONE with quotes, a full stop or code fences around it is still NONE.
   POST_WORD=$(printf '%s' "$POST" | tr -d '[:space:][:punct:]')
+  # A model can write a post, change its mind ("Wait, ... leave it out") and
+  # end with NONE. The last line wins: a last line that is only NONE means
+  # no post ("so, NONE" on one line is prose, and stays). The
+  # last line with a letter or digit, so a closing code fence or a lone "."
+  # after the NONE does not hide it; any case, as POST_WORD is.
+  POST_LAST=$(printf '%s\n' "$POST" | awk '/[[:alnum:]]/{last=$0} END{print last}' |
+    tr -d '[:space:][:punct:]' | tr '[:lower:]' '[:upper:]')
+  POST_WORD=$(printf '%s' "$POST_WORD" | tr '[:lower:]' '[:upper:]')
+  # PROJECTS: belongs only on the last line, and the sed above removed that
+  # one. Any other left in the answer means the model broke the format (two
+  # drafts, or tags before the prose), and the answer cannot be trusted.
+  POST_STRAY_TAGS=$(printf '%s\n' "$POST" | grep -c '^[[:space:]]*PROJECTS:' 2>/dev/null) || true
+  POST_STRAY_TAGS=${POST_STRAY_TAGS:-0}
   # Characters, not bytes: under cron's C locale ${#POST} counts bytes.
   POST_CHARS=$(printf '%s' "$POST" | "${PY_UTF8[@]}" python3 -c 'import sys; print(len(sys.stdin.read()))' 2>/dev/null) || POST_CHARS=0
   # The prompt asks for 1000; the margin keeps a slightly long but good post.
   if [ -z "$POST" ]; then
     echo "  The post could not be written (no answer from the formatter); X and LinkedIn get the report"
-  elif [ "$POST_WORD" = NONE ]; then
+  elif [ "$POST_WORD" = NONE ] || [ "$POST_LAST" = NONE ]; then
     echo "  No post today; X and LinkedIn get the report"
+    POST=""
+  elif [ "$POST_STRAY_TAGS" -gt 0 ]; then
+    echo "  The post has a PROJECTS line that is not its last line; X and LinkedIn get the report"
     POST=""
   elif [ "$POST_CHARS" -gt 1500 ]; then
     echo "  The post is $POST_CHARS characters, over the limit; X and LinkedIn get the report"
