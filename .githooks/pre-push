@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Pre-push gate: nothing reaches GitHub unless the standup scripts pass their
+# syntax checks, shellcheck at error level and the four test suites CI runs. The
+# checks run on the working tree, so the hook refuses a dirty tree and a push
+# of any commit other than HEAD: that way the tree it checks is the commit
+# being pushed.
+# Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root" # the dirty-tree check below must see the whole repo
+zero="0000000000000000000000000000000000000000"
+
+# Which refs are being pushed (stdin: <local ref> <local sha> <remote ref> <remote sha>).
+pushed=()
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ -z "$local_sha" ] && continue # a blank line, nothing to check
+  [ "$local_sha" = "$zero" ] && continue # a branch deletion, nothing to check
+  pushed+=("$local_sha")
+done
+if [ "${#pushed[@]}" -eq 0 ]; then
+  echo "pre-push: only deletions, nothing to check"
+  exit 0
+fi
+
+head="$(git rev-parse HEAD)"
+for sha in "${pushed[@]}"; do
+  # An annotated tag arrives as a tag object: compare the commit it points to.
+  commit="$(git rev-parse --verify --quiet "${sha}^{commit}" || true)"
+  if [ "$commit" != "$head" ]; then
+    echo "pre-push: pushing $sha but HEAD is $head; check out the commit you push, then push again" >&2
+    exit 1
+  fi
+done
+if ! git diff --quiet || ! git diff --cached --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+  echo "pre-push: the working tree has changes, so the checks would not test the pushed commit; commit or remove them first" >&2
+  exit 1
+fi
+
+# Hooks get a minimal PATH, and a mise shim can loop when no version is set
+# for the directory (the tests put a ruby stub first on PATH). Prefer a real
+# ruby binary over the shim.
+if ! ruby -e 'exit 0' >/dev/null 2>&1 || [[ "$(command -v ruby)" == */mise/shims/* ]]; then
+  real_ruby="$(ls -d "$HOME"/.local/share/mise/installs/ruby/*/bin 2>/dev/null | sort -V | tail -n 1 || true)"
+  [ -n "$real_ruby" ] && export PATH="$real_ruby:$PATH"
+fi
+for tool in ruby python3 shellcheck; do
+  command -v "$tool" >/dev/null || { echo "pre-push: $tool not found" >&2; exit 1; }
+done
+
+# git exports GIT_DIR and friends to hooks. test_standup.rb builds its own
+# repositories with git; with these set, its git calls would act on this
+# repository instead (checkout -b, commits). Clear them before any check.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
+
+echo "pre-push: syntax"
+for f in bin/daily-standup.sh test_send.sh .githooks/pre-push; do bash -n "$f"; done
+for f in standup.rb test_standup.rb test_privacy.rb; do ruby -wc "$f" >/dev/null; done
+python3 -m py_compile bin/standup-publish.py
+echo "pre-push: shellcheck"
+shellcheck -S error bin/daily-standup.sh test_send.sh .githooks/pre-push
+echo "pre-push: tests"
+ruby test_standup.rb
+ruby test_privacy.rb
+bash test_send.sh
+python3 bin/standup-publish.py --selftest
+echo "pre-push: ok"
