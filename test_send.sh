@@ -1016,8 +1016,9 @@ set -e
 
 # --- 18. One message per project, the buttons on the frame -----------------
 # Reading only: the chat gets #alpha and #beta as separate messages, then the
-# header and the trailer with the buttons. The state file — what X, wip.co and
-# LinkedIn receive — still holds the whole report.
+# header with the buttons. The closing count ("2 projects.") stays in the
+# state file, where it separates the projects from share_footer, but no
+# message shows it (2026-12-16). The state file still holds every project.
 rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
 printf 'projects_root: %s\n' "$TMP/projects" > "$WORK/standup.yml"
 cat > "$TMP/stub/ruby" <<SH
@@ -1042,14 +1043,28 @@ echo "$c2" | grep -q '\\#beta' && ! echo "$c2" | grep -q '\\#alpha' ||
 echo "$c1$c2" | grep -q 'inline_keyboard' &&
   failures+=("a project message carries the publish buttons")
 echo "$c3" | grep -q 'inline_keyboard' && echo "$c3" | grep -q 'Daily Standup' &&
-  echo "$c3" | grep -q '2 projects' && ! echo "$c3" | grep -q '\\#alpha' ||
-  failures+=("the button message is not the header and trailer alone: $c3")
+  ! echo "$c3" | grep -q '2 projects' && ! echo "$c3" | grep -q '\\#alpha' ||
+  failures+=("the button message is not the header alone: $c3")
 python3 - "$TMP"/fakehome/.local/state/standup/pending-*.json <<'PYEOF' ||
 import json, sys
 text = json.load(open(sys.argv[1], encoding="utf-8"))["text"]
 assert "#alpha" in text and "#beta" in text and "2 projects" in text, text
 PYEOF
   failures+=("the state file no longer holds the whole report")
+
+# 18a. With a two-tag share_footer: the footer stays on the button message,
+# never in the last project's message, and no message carries the count.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'projects_root: %s\nshare_footer: "#buildinpublic #indiehackers"\n' "$TMP/projects" > "$WORK/standup.yml"
+out=$(run "$TMP/split-footer.log")
+f1=$(call "$TMP/split-footer.log" 1); f2=$(call "$TMP/split-footer.log" 2); f3=$(call "$TMP/split-footer.log" 3)
+echo "$f3" | grep -q 'inline_keyboard' && echo "$f3" | grep -q 'buildinpublic' ||
+  failures+=("the footer is not on the button message: $f3")
+echo "$f1$f2" | grep -q 'buildinpublic' &&
+  failures+=("the footer was glued to a project message: $f1 / $f2")
+echo "$f1$f2$f3" | grep -q '2 projects' &&
+  failures+=("a Telegram message carried the closing count: $f3")
+printf 'projects_root: %s\n' "$TMP/projects" > "$WORK/standup.yml"
 
 # 18b. A rejected project message rides on the button message — only it, so
 # a long report cannot push it past Telegram's limit.
@@ -1065,7 +1080,7 @@ last=$(awk '/^--- end of call ---$/{n++} END{print n}' "$TMP/split-fail.log")
 # The last call is the X preview reply; the one before it holds the buttons.
 btn=$(call "$TMP/split-fail.log" $((last - 1)))
 echo "$btn" | grep -q 'inline_keyboard' && echo "$btn" | grep -q '\\#alpha' &&
-  ! echo "$btn" | grep -q '\\#beta' && echo "$btn" | grep -q '2 projects' ||
+  ! echo "$btn" | grep -q '\\#beta' && ! echo "$btn" | grep -q '2 projects' ||
   failures+=("the button message is not the rejected project plus the frame: $btn")
 
 # 18c. A splitter that dies: one message, as before, with the whole report.
