@@ -839,13 +839,17 @@ Rules:
   POST=$(FORMATTER_MODEL="$POST_MODEL" run_formatter "$POST_PROMPT") || POST=""
   # Trim blank lines and spaces around the post: a stray "  NONE" must still read as NONE.
   POST=$(printf '%s' "$POST" | sed -e 's/[[:space:]]*$//' -e '/./,$!d' -e '1s/^[[:space:]]*//')
+  # Drop trailing lines with no letter or digit (a closing code fence, a lone
+  # "."), so the PROJECTS line or a NONE before them is still the last line.
+  POST=$(printf '%s\n' "$POST" | awk '{l[NR]=$0} /[[:alnum:]]/{n=NR} END{for(i=1;i<=n;i++) print l[i]}')
   POST_ANSWER="$POST"
   # The checks below are about the prose: the last line, PROJECTS:, is data, not post.
   POST=$(printf '%s' "$POST" | sed -e '${/^[[:space:]]*PROJECTS:/d;}')
   # NONE with quotes, a full stop or code fences around it is still NONE.
   POST_WORD=$(printf '%s' "$POST" | tr -d '[:space:][:punct:]')
   # A model can write a post, change its mind ("Wait, ... leave it out") and
-  # end with NONE. The last word wins: a final NONE line means no post. The
+  # end with NONE. The last line wins: a last line that is only NONE means
+  # no post ("so, NONE" on one line is prose, and stays). The
   # last line with a letter or digit, so a closing code fence or a lone "."
   # after the NONE does not hide it; any case, as POST_WORD is.
   POST_LAST=$(printf '%s\n' "$POST" | awk '/[[:alnum:]]/{last=$0} END{print last}' |
