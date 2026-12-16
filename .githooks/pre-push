@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pre-push gate: nothing reaches GitHub unless the standup scripts pass their
-# syntax checks, shellcheck at error level and the three test suites. The
+# syntax checks, shellcheck at error level and the four test suites CI runs. The
 # checks run on the working tree, so the hook refuses a dirty tree and a push
 # of any commit other than HEAD: that way the tree it checks is the commit
 # being pushed.
@@ -8,6 +8,7 @@
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
+cd "$root" # the dirty-tree check below must see the whole repo
 zero="0000000000000000000000000000000000000000"
 
 # Which refs are being pushed (stdin: <local ref> <local sha> <remote ref> <remote sha>).
@@ -24,7 +25,9 @@ fi
 
 head="$(git rev-parse HEAD)"
 for sha in "${pushed[@]}"; do
-  if [ "$sha" != "$head" ]; then
+  # An annotated tag arrives as a tag object: compare the commit it points to.
+  commit="$(git rev-parse --verify --quiet "${sha}^{commit}" || true)"
+  if [ "$commit" != "$head" ]; then
     echo "pre-push: pushing $sha but HEAD is $head; check out the commit you push, then push again" >&2
     exit 1
   fi
@@ -45,10 +48,9 @@ for tool in ruby python3 shellcheck; do
   command -v "$tool" >/dev/null || { echo "pre-push: $tool not found" >&2; exit 1; }
 done
 
-cd "$root"
 echo "pre-push: syntax"
-bash -n bin/daily-standup.sh test_send.sh
-ruby -wc standup.rb test_standup.rb test_privacy.rb >/dev/null
+for f in bin/daily-standup.sh test_send.sh .githooks/pre-push; do bash -n "$f"; done
+for f in standup.rb test_standup.rb test_privacy.rb; do ruby -wc "$f" >/dev/null; done
 python3 -m py_compile bin/standup-publish.py
 echo "pre-push: shellcheck"
 shellcheck -S error bin/daily-standup.sh test_send.sh .githooks/pre-push
@@ -56,4 +58,5 @@ echo "pre-push: tests"
 ruby test_standup.rb
 ruby test_privacy.rb
 bash test_send.sh
+python3 bin/standup-publish.py --selftest
 echo "pre-push: ok"
