@@ -1475,12 +1475,26 @@ def drop_count_lines(text):
     messages, the X/LinkedIn text and the wip.co todo, after those splits ran.
 
     A line goes only when it is a count on its own (TRAILER_LINE) and not a
-    project header; a bullet that mentions projects is not one. The blank lines
-    around it collapse into one.
+    project header; a bullet that mentions projects is not one. Only the gap
+    it leaves is closed: one blank line after it goes when one comes before
+    it, and blank lines it leaves at the very end go. The rest of the text is
+    untouched, byte for byte.
     """
-    kept = [ln for ln in text.split("\n")
-            if _is_header(ln) or not TRAILER_LINE.fullmatch(ln.strip())]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip("\n")
+    out, skip_blank, dropped = [], False, False
+    for ln in text.split("\n"):
+        if not _is_header(ln) and TRAILER_LINE.fullmatch(ln.strip()):
+            dropped = True
+            skip_blank = bool(out) and not out[-1].strip()
+            continue
+        if skip_blank and not ln.strip():
+            skip_blank = False
+            continue
+        skip_blank = False
+        out.append(ln)
+    if dropped:
+        while out and not out[-1].strip():
+            out.pop()
+    return "\n".join(out)
 
 
 def public_text(state, text, seed, lead_out=None):
@@ -2209,12 +2223,15 @@ def _selftest_body():
             assert got == "Header\n\n#beta\n• one\n\n#footer", (count, sep, got)
     # A bullet that mentions projects, a line that is not a count, a header: kept.
     for keep in ("#beta\n• 2 projects merged", "#beta\n• one\n\nProject launch: 3 cities",
-                 "#beta\n• one", ""):
+                 "#beta\n• one", "", "#beta\n• one\n\n\n• two\n"):
         assert drop_count_lines(keep) == keep, keep
-    md = subprocess.run([sys.executable, __file__, "--telegram-plain"],
+    for count in ("1 project.",):
+        got = drop_count_lines(f"#beta\n• one\n\n{count}\n")
+        assert got == "#beta\n• one", got
+    plain = subprocess.run([sys.executable, __file__, "--telegram-plain"],
                         input="Header\n\n#beta\n• one\n\n2 projects.\n\n#footer",
                         text=True, capture_output=True, check=True).stdout
-    assert "2 projects" not in md and md.endswith("#footer"), md
+    assert "2 projects" not in plain and plain.endswith("#footer"), plain
 
     # Every reserved character, including a literal backslash. Four assertions
     # would not support "a commit subject can hold anything".
@@ -3247,7 +3264,7 @@ def _selftest_inbox():
         try:
             day = STATE_DIR / "pending-2000-01-02.json"
             day.write_text(json.dumps({"id": "2000-01-02", "message_id": 7, "chat_id": 1,
-                                       "text": "T\n\n#alpha\n• one", "armed": ["x", "wip"],
+                                       "text": "T\n\n#alpha\n• one\n\n1 project with product updates.", "armed": ["x", "wip"],
                                        "posted_x": False, "posted_wip": False}))
             (inbox / "40.json").write_text(json.dumps(
                 {"update_id": 40, "callback_query": {"id": "cb40", "data": "publish:2000-01-02:wip"}}))
@@ -3256,6 +3273,7 @@ def _selftest_inbox():
         finally:
             post_to_wip = real_wip
         assert len(posted) == 1 and "#alpha" in posted[0], posted
+        assert "product updates" not in posted[0], posted
         assert "getUpdates" not in calls, calls
         assert not (inbox / "40.json").exists()
         after = json.loads(day.read_text()) if day.exists() else None

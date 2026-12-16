@@ -1061,9 +1061,9 @@ f1=$(call "$TMP/split-footer.log" 1); f2=$(call "$TMP/split-footer.log" 2); f3=$
 echo "$f3" | grep -q 'inline_keyboard' && echo "$f3" | grep -q 'buildinpublic' ||
   failures+=("the footer is not on the button message: $f3")
 echo "$f1$f2" | grep -q 'buildinpublic' &&
-  failures+=("the footer was glued to a project message: $f2")
-grep -q '2 projects' "$TMP/split-footer.log" &&
-  failures+=("a Telegram message carried the closing count")
+  failures+=("the footer was glued to a project message: $f1 / $f2")
+echo "$f1$f2$f3" | grep -q '2 projects' &&
+  failures+=("a Telegram message carried the closing count: $f3")
 printf 'projects_root: %s\n' "$TMP/projects" > "$WORK/standup.yml"
 
 # 18b. A rejected project message rides on the button message — only it, so
