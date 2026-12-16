@@ -48,6 +48,12 @@ for tool in ruby python3 shellcheck; do
   command -v "$tool" >/dev/null || { echo "pre-push: $tool not found" >&2; exit 1; }
 done
 
+# git exports GIT_DIR and friends to hooks. test_standup.rb builds its own
+# repositories with git; with these set, its git calls would act on this
+# repository instead (checkout -b, commits). Clear them before any check.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
+
 echo "pre-push: syntax"
 for f in bin/daily-standup.sh test_send.sh .githooks/pre-push; do bash -n "$f"; done
 for f in standup.rb test_standup.rb test_privacy.rb; do ruby -wc "$f" >/dev/null; done
