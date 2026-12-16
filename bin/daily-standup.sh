@@ -844,13 +844,22 @@ Rules:
   POST=$(printf '%s' "$POST" | sed -e '${/^[[:space:]]*PROJECTS:/d;}')
   # NONE with quotes, a full stop or code fences around it is still NONE.
   POST_WORD=$(printf '%s' "$POST" | tr -d '[:space:][:punct:]')
+  # A model can write a post, change its mind ("Wait, ... leave it out") and
+  # end with NONE. The last word wins: a final NONE line means no post.
+  POST_LAST=$(printf '%s\n' "$POST" | tail -n 1 | tr -d '[:space:][:punct:]')
+  # PROJECTS: belongs only on the last line. One left in the prose means the
+  # model broke the format, and the rest of its answer cannot be trusted.
+  POST_STRAY_TAGS=$(printf '%s\n' "$POST" | grep -c '^[[:space:]]*PROJECTS:') || true
   # Characters, not bytes: under cron's C locale ${#POST} counts bytes.
   POST_CHARS=$(printf '%s' "$POST" | "${PY_UTF8[@]}" python3 -c 'import sys; print(len(sys.stdin.read()))' 2>/dev/null) || POST_CHARS=0
   # The prompt asks for 1000; the margin keeps a slightly long but good post.
   if [ -z "$POST" ]; then
     echo "  The post could not be written (no answer from the formatter); X and LinkedIn get the report"
-  elif [ "$POST_WORD" = NONE ]; then
+  elif [ "$POST_WORD" = NONE ] || [ "$POST_LAST" = NONE ]; then
     echo "  No post today; X and LinkedIn get the report"
+    POST=""
+  elif [ "$POST_STRAY_TAGS" -gt 0 ]; then
+    echo "  The post has text after its PROJECTS line; X and LinkedIn get the report"
     POST=""
   elif [ "$POST_CHARS" -gt 1500 ]; then
     echo "  The post is $POST_CHARS characters, over the limit; X and LinkedIn get the report"

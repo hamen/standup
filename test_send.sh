@@ -1237,6 +1237,29 @@ state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | he
 grep -q '"post"' "$state_file" 2>/dev/null &&
   failures+=("a NONE with a leading space was stored as the post")
 
+# A post, then the model changes its mind and ends with NONE (2026-12-16):
+# the last word wins, and none of it reaches the preview.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\n\nPROJECTS: #alpha\n\nWait, that product name is missing from the guide, so I must leave the project out.\n\nNONE' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/none3.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("a post that ends with NONE was stored as the post")
+grep -q 'Wait, that product' "$TMP/none3.log" &&
+  failures+=("the model's second thoughts reached Telegram")
+echo "$out" | grep -q 'No post today' ||
+  failures+=("a post that ends with NONE was not reported as no post: $out")
+
+# Text after the PROJECTS line, with no NONE: the format is broken, no post.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf 'Alpha starts faster now.\nPROJECTS: #alpha\nActually, one more thing.' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/stray.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("a post with text after its PROJECTS line was stored as the post")
+echo "$out" | grep -q 'text after its PROJECTS line' ||
+  failures+=("a post with text after its PROJECTS line was not reported: $out")
+
 # Over the limit, counted in characters: X and LinkedIn get the report.
 rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
 printf '%s' $(printf 'è%.0s' $(seq 1501)) > "$CLAUDE_CALLED.reply"
