@@ -1465,14 +1465,32 @@ def for_x(text, seed, lead_out=None, links=None):
     return _join_share_frame(head, body, tail)
 
 
+def drop_count_lines(text):
+    """The text without the formatter's closing count ("1 project with ...").
+
+    Ivan does not want the count published (2026-12-16). The formatter still
+    writes it, and the stored report keeps it: split_messages and
+    split_share_frame use it as the line between the projects and
+    share_footer. So it is removed only from what leaves: the Telegram
+    messages, the X/LinkedIn text and the wip.co todo, after those splits ran.
+
+    A line goes only when it is a count on its own (TRAILER_LINE) and not a
+    project header; a bullet that mentions projects is not one. The blank lines
+    around it collapse into one.
+    """
+    kept = [ln for ln in text.split("\n")
+            if _is_header(ln) or not TRAILER_LINE.fullmatch(ln.strip())]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip("\n")
+
+
 def public_text(state, text, seed, lead_out=None):
     """What X and LinkedIn receive, and what the morning preview shows.
 
     The post written that morning wins when there is one. Without it, the
     report with its hashtags turned into names and links, as before.
     """
-    return state.get("post") or for_x(text, seed, lead_out=lead_out,
-                                      links=state.get("links") or {})
+    return state.get("post") or drop_count_lines(
+        for_x(text, seed, lead_out=lead_out, links=state.get("links") or {}))
 
 
 POST_TAGS_LINE = re.compile(r"PROJECTS:(.*)")
@@ -2182,6 +2200,22 @@ def _selftest_body():
     )
     assert drop_cli.stdout == "#beta\n• one", drop_cli.stdout
 
+    # The closing count leaves only the outgoing text (2026-12-16), in any of
+    # the formatter's shapes, glued or after a blank line.
+    for count in ("1 project with product updates.", "2 projects.", "1 project.",
+                  "Projects with product updates: 1 of 1."):
+        for sep in ("\n\n", "\n"):
+            got = drop_count_lines(f"Header\n\n#beta\n• one{sep}{count}\n\n#footer")
+            assert got == "Header\n\n#beta\n• one\n\n#footer", (count, sep, got)
+    # A bullet that mentions projects, a line that is not a count, a header: kept.
+    for keep in ("#beta\n• 2 projects merged", "#beta\n• one\n\nProject launch: 3 cities",
+                 "#beta\n• one", ""):
+        assert drop_count_lines(keep) == keep, keep
+    md = subprocess.run([sys.executable, __file__, "--telegram-plain"],
+                        input="Header\n\n#beta\n• one\n\n2 projects.\n\n#footer",
+                        text=True, capture_output=True, check=True).stdout
+    assert "2 projects" not in md and md.endswith("#footer"), md
+
     # Every reserved character, including a literal backslash. Four assertions
     # would not support "a commit subject can hold anything".
     for ch in "_*[]()~`>#+-=|{}.!\\":
@@ -2474,8 +2508,15 @@ def _selftest_body():
         # The written post wins for X and LinkedIn; without one, the report as before.
         post = "Yesterday Alpha learned to do one thing a user can see."
         assert public_text({"post": post}, framed, "2026-09-23") == post
-        assert public_text({"post": ""}, framed, "2026-09-23") == x_text
-        assert public_text({}, framed, "2026-09-23") == x_text
+        # Without a post, the report as before, minus the closing count, and the
+        # footer still last (the count was the line that kept it out of the
+        # projects, so it goes only after for_x has split on it).
+        assert public_text({"post": ""}, framed, "2026-09-23") == drop_count_lines(x_text)
+        assert public_text({}, framed, "2026-09-23") == drop_count_lines(x_text)
+        no_count = public_text({}, framed, "2026-09-23")
+        assert "1 projects" not in no_count, no_count
+        assert no_count.endswith("#buildinpublic #indiehackers"), no_count
+        assert "Alpha — https://alpha.example" in no_count, no_count
 
         lone = (
             "\U0001F4CB Daily Standup\n\n"
@@ -3283,14 +3324,15 @@ def main():
     # out of the state file on purpose: X and wip.co get the unescaped text, and
     # backslashes are not prose.
     if "--telegram-markdown" in sys.argv:
-        sys.stdout.write(to_markdown_v2(fit_telegram(strip_telegram_markup(sys.stdin.read()))))
+        sys.stdout.write(to_markdown_v2(fit_telegram(drop_count_lines(
+            strip_telegram_markup(sys.stdin.read())))))
         return
 
     # The same text, trimmed but not escaped: what the plain-text retry should
     # send. Without it a report over the limit plus a renderer failure means no
     # message arrives at all, which is the busy day fit_telegram exists for.
     if "--telegram-plain" in sys.argv:
-        sys.stdout.write(fit_telegram(strip_telegram_markup(sys.stdin.read())))
+        sys.stdout.write(fit_telegram(drop_count_lines(strip_telegram_markup(sys.stdin.read()))))
         return
 
     # Drop a leading non-project title the formatter may have written. The shell
@@ -3426,7 +3468,8 @@ def main():
             return ok, detail
 
         posters = [("X", "x", "posted_x", post_x),
-                   ("wip.co", "wip", "posted_wip", lambda: post_to_wip(text))]
+                   ("wip.co", "wip", "posted_wip",
+                    lambda: post_to_wip(drop_count_lines(text)))]
         # Armed that morning, not configured right now. If buffer.env went away
         # in between, LinkedIn still belongs in this list — as a destination
         # that fails and says why. Leaving it out instead made `all` post to X
