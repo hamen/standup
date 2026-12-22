@@ -722,7 +722,9 @@ case $STRIP_STATUS in
     disarm_today
     send_telegram "🔒 $SHARE_HEADER
 
-Niente da pubblicare: ogni riga era di sicurezza. Nessun report inviato."
+Niente da pubblicare: ogni riga era di sicurezza. Nessun report inviato.
+
+Oggi non parte nessun todo su wip.co: aggiungine uno a mano entro mezzanotte, o lo streak consuma un freeze."
     exit 0
     ;;
   3)
