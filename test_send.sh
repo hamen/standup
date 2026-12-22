@@ -356,6 +356,8 @@ echo "$first" | grep -q 'demo account' &&
   failures+=("the security line reached Telegram")
 echo "$out" | grep -q 'dropped by the private-line filter' ||
   failures+=("nothing said why the report was empty")
+echo "$first" | grep -q 'todo su wip' ||
+  failures+=("the empty-report note did not warn that no wip.co todo goes out")
 
 # --- 5. Accepted by Telegram, but not the shape we expected ----------------
 # The report is already in the chat at this point. The script used to die here
