@@ -1512,24 +1512,28 @@ POST_LINKS_MAX = 3
 POST_URL = re.compile(r"https://\S+")
 
 
-# Words that are common in one language and are not words of the other. A
-# post is prose of a few sentences, so a count of these is enough to tell an
-# English post from an Italian one; it is not a language detector.
-_ENGLISH_WORDS = frozenset("the and is are was that this with for from of to it not now when "
-                           "so because you your my have has no longer also even".split())
-_ITALIAN_WORDS = frozenset("il lo la gli le un una che non di del della dei delle è sono ho "
-                           "ora più anche quando perché con per dal dalla nel nella né si".split())
+# Function words of English, and of Italian, without the ones the two share
+# ("a", "i", "in", "no") and without "non" and "per", which English uses too
+# ("non-free", "per day"). A post is a few sentences of prose, so a count of
+# these tells English from another language; it is not a language detector.
+_ENGLISH_WORDS = frozenset(
+    "the an and is are was were that this with for from of to on it its not now when so "
+    "because you your my have has had longer also even will never got can could one any "
+    "only too then than but at by as be been up out more all their they".split())
+_ITALIAN_WORDS = frozenset("il lo la gli le un una che di del della dei delle è sono ho ha ora "
+                           "più anche quando perché con dal dalla nel nella né si ogni".split())
 
 
 def looks_english(text):
-    """False when the text has more Italian function words than English ones.
+    """True when the prose has English function words, and more of them than Italian ones.
 
-    Three Italian words at least: a short English post can have none of the
-    English words, and a product name can be one Italian word."""
-    words = re.findall(r"[^\W\d_]+", text.lower())
+    English words must be there: a post in French or German has none of
+    either list. One in fifteen is far below normal prose, so a short post
+    passes. Links are not prose and are not counted."""
+    words = re.findall(r"[^\W\d_]+", re.sub(r"https?://\S+", " ", text).lower())
     english = sum(w in _ENGLISH_WORDS for w in words)
     italian = sum(w in _ITALIAN_WORDS for w in words)
-    return not (italian >= 3 and italian > english)
+    return english > italian and english * 15 >= len(words)
 
 
 def split_post_tags(answer):
@@ -1925,7 +1929,12 @@ def _selftest_private_domains(config):
              "that turns paid, and expired free books no longer show.", 0),
             ("Ho aggiornato Free Kindle Books: ora un controllo giornaliero dei prezzi "
              "toglie dalla lista ogni libro che diventa a pagamento.", 5),
-            ("Yesterday Alpha got a build config a user will never see.", 0)):
+            ("Yesterday Alpha got a build config a user will never see.", 0),
+            ("Alpha starts faster now.\n\nhttps://alpha.test/che/di/la", 0),
+            ("Removed non-free and non-paid titles, and checks now run per book, per day.", 0),
+            ("Ho aggiornato Alpha: ora funziona.", 5),
+            ("J'ai mis à jour Alpha : les livres payants ne sont plus affichés.", 5),
+            ("", 5)):
         child = subprocess.run([sys.executable, __file__, "--assert-english"], input=text,
                                capture_output=True, text=True, timeout=60)
         assert child.returncode == code and child.stdout == "", (text, child.returncode)

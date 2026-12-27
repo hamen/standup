@@ -1373,7 +1373,7 @@ echo "$out" | grep -q '1501 characters, over the limit' ||
   failures+=("an overlong post was not reported in characters: $out")
 # 1000 two-byte characters are 2000 bytes, and still a post.
 rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
-printf '%s' $(printf 'è%.0s' $(seq 1000)) > "$CLAUDE_CALLED.reply"
+printf '%s%s' 'The app is now ' $(printf 'è%.0s' $(seq 985)) > "$CLAUDE_CALLED.reply"
 out=$(run "$TMP/accent.log")
 state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
 grep -q '"post"' "$state_file" 2>/dev/null ||
