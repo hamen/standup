@@ -832,6 +832,7 @@ Rules:
 - A bullet about slides, a talk, a page or a document reports changed content, not an event in a product. You may mention it as content work, but never present it as something that happened to an app.
 - Never write sales, subscriber, trial, revenue, MRR, earnings, install or download counts.
 - Call a project by its product name from the guide. If the guide has no name for a project, leave that project out.
+- Write the post in English, also when the report, the guide or any other instruction you were given is in another language.
 - Plain text only: no markdown, no hashtags, no links, no bullets, no title.
 - At most 1000 characters.
 - After the post, on a last line of its own, write PROJECTS: and the hashtags of the projects the post talks about, as the report writes them (for example: PROJECTS: #alpha #beta). The script turns that line into links.
@@ -883,6 +884,12 @@ Rules:
     POST_LINKED=$(printf '%s' "$POST_ANSWER" | REPORT="$POST_SOURCE" LINKS="$LINKS_JSON" \
       "${PY_UTF8[@]}" python3 "$SCRIPT_DIR/standup-publish.py" --post-links) && [ -n "$POST_LINKED" ] &&
       POST="$POST_LINKED"
+  fi
+  # The prompt asks for English and on 2026-12-27 the model answered in Italian.
+  # The report is English, so it is the safe text when the post is not.
+  if [ -n "$POST" ] && ! printf '%s' "$POST" | "${PY_UTF8[@]}" python3 "$SCRIPT_DIR/standup-publish.py" --assert-english; then
+    echo "  The post is not in English; X and LinkedIn get the report"
+    POST=""
   fi
   if [ -n "$POST" ] && ! printf '%s' "$POST" | "${PY_UTF8[@]}" python3 "$SCRIPT_DIR/standup-publish.py" --assert-public; then
     echo "  The post names a private domain (or the list is unreadable); X and LinkedIn get the report"

@@ -1246,6 +1246,18 @@ grep -q '"post"' "$state_file" 2>/dev/null &&
 echo "$out" | grep -q 'No post today' ||
   failures+=("a day with no post was not reported: $out")
 
+# A post in Italian (2026-12-27) is no post: the report is English and goes out.
+rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
+printf '%s\n%s\n' 'Ho aggiornato Alpha: ora il controllo dei prezzi toglie dalla lista ogni libro che non è più gratuito.' 'PROJECTS: #alpha' > "$CLAUDE_CALLED.reply"
+out=$(run "$TMP/italian.log")
+state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
+grep -q '"post"' "$state_file" 2>/dev/null &&
+  failures+=("a post in Italian was stored as the post")
+echo "$out" | grep -q 'The post is not in English' ||
+  failures+=("a post in Italian was not reported: $out")
+grep -q 'Write the post in English' "$CLAUDE_CALLED" ||
+  failures+=("the prompt does not ask for English")
+
 # The same NONE with a leading space and a full stop, as a model may write it.
 rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
 printf '%s' ' NONE.' > "$CLAUDE_CALLED.reply"
@@ -1361,7 +1373,7 @@ echo "$out" | grep -q '1501 characters, over the limit' ||
   failures+=("an overlong post was not reported in characters: $out")
 # 1000 two-byte characters are 2000 bytes, and still a post.
 rm -f "$TMP"/fakehome/.local/state/standup/pending-*.json
-printf '%s' $(printf 'è%.0s' $(seq 1000)) > "$CLAUDE_CALLED.reply"
+printf '%s%s' 'The app is now ' $(printf 'è%.0s' $(seq 985)) > "$CLAUDE_CALLED.reply"
 out=$(run "$TMP/accent.log")
 state_file=$(compgen -G "$TMP/fakehome/.local/state/standup/pending-*.json" | head -1) || state_file=""
 grep -q '"post"' "$state_file" 2>/dev/null ||
