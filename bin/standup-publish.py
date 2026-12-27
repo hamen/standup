@@ -1512,6 +1512,26 @@ POST_LINKS_MAX = 3
 POST_URL = re.compile(r"https://\S+")
 
 
+# Words that are common in one language and are not words of the other. A
+# post is prose of a few sentences, so a count of these is enough to tell an
+# English post from an Italian one; it is not a language detector.
+_ENGLISH_WORDS = frozenset("the and is are was that this with for from of to it not now when "
+                           "so because you your my have has no longer also even".split())
+_ITALIAN_WORDS = frozenset("il lo la gli le un una che non di del della dei delle è sono ho "
+                           "ora più anche quando perché con per dal dalla nel nella né si".split())
+
+
+def looks_english(text):
+    """False when the text has more Italian function words than English ones.
+
+    Three Italian words at least: a short English post can have none of the
+    English words, and a product name can be one Italian word."""
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    english = sum(w in _ENGLISH_WORDS for w in words)
+    italian = sum(w in _ITALIAN_WORDS for w in words)
+    return not (italian >= 3 and italian > english)
+
+
 def split_post_tags(answer):
     """Split the post model's answer into (post, tags).
 
@@ -1896,6 +1916,17 @@ def _selftest_private_domains(config):
     # ---- --assert-public ----
     for text, code in (("#beta\n• Tests: ok", 0), ("footer: grab.example.org", 4)):
         child = subprocess.run([sys.executable, __file__, "--assert-public"], input=text,
+                               capture_output=True, text=True, timeout=60)
+        assert child.returncode == code and child.stdout == "", (text, child.returncode)
+
+    # ---- --assert-english: the post of 2026-12-27 came back in Italian ----
+    for text, code in (
+            ("I updated Free Kindle Books: a daily price check now removes any book "
+             "that turns paid, and expired free books no longer show.", 0),
+            ("Ho aggiornato Free Kindle Books: ora un controllo giornaliero dei prezzi "
+             "toglie dalla lista ogni libro che diventa a pagamento.", 5),
+            ("Yesterday Alpha got a build config a user will never see.", 0)):
+        child = subprocess.run([sys.executable, __file__, "--assert-english"], input=text,
                                capture_output=True, text=True, timeout=60)
         assert child.returncode == code and child.stdout == "", (text, child.returncode)
 
@@ -3310,6 +3341,14 @@ def main():
         except PrivateDomainError as e:
             warn(str(e))
             sys.exit(4)
+        return
+
+    # The post for X and LinkedIn is English. Reads stdin, prints nothing.
+    # 0 = English; 5 = another language, and the report goes out in its place.
+    if "--assert-english" in sys.argv:
+        if not looks_english(sys.stdin.read()):
+            warn("the post is not in English")
+            sys.exit(5)
         return
 
     # Reads the post model's answer on stdin; REPORT and LINKS (public GitHub
